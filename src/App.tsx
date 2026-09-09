@@ -45,35 +45,68 @@ export default function App() {
   const [history, setHistory] = useState<ProjectData[]>([]);
   const [redoStack, setRedoStack] = useState<ProjectData[]>([]);
 
-  const pushHistory = useCallback(
-    (newProject: ProjectData) => {
-      setHistory((prev) => [...prev.slice(-30), project]);
-      setRedoStack([]);
-      setProject(newProject);
-      try {
-        localStorage.setItem('home2d_project', JSON.stringify(newProject));
-      } catch (e) {
-        // storage overflow safe
-      }
-    },
-    [project]
-  );
+  // Synchronous ref to prevent stale closures across rapid continuous interactions
+  const projectRef = useRef<ProjectData>(project);
+  projectRef.current = project;
+
+  // Snapshot captured at the beginning of any drag or continuous transform (resize room, move wall, vertex drag, etc.)
+  const historySnapshotRef = useRef<ProjectData | null>(null);
+
+  const pushHistory = useCallback((newProject: ProjectData) => {
+    const current = projectRef.current;
+    if (JSON.stringify(current) === JSON.stringify(newProject)) {
+      return;
+    }
+    setHistory((prev) => [...prev.slice(-49), current]);
+    setRedoStack([]);
+    setProject(newProject);
+    projectRef.current = newProject;
+    try {
+      localStorage.setItem('home2d_project', JSON.stringify(newProject));
+    } catch (e) {
+      // storage overflow safe
+    }
+  }, []);
+
+  const handleDragStart = useCallback(() => {
+    historySnapshotRef.current = JSON.parse(JSON.stringify(projectRef.current));
+  }, []);
 
   const handleUndo = useCallback(() => {
-    if (history.length === 0) return;
-    const previous = history[history.length - 1];
-    setHistory((prev) => prev.slice(0, -1));
-    setRedoStack((prev) => [project, ...prev]);
-    setProject(previous);
-  }, [history, project]);
+    setHistory((prevHistory) => {
+      if (prevHistory.length === 0) return prevHistory;
+      const previous = prevHistory[prevHistory.length - 1];
+      const newHistory = prevHistory.slice(0, -1);
+      const current = projectRef.current;
+
+      setRedoStack((prevRedo) => [current, ...prevRedo]);
+      setProject(previous);
+      projectRef.current = previous;
+      try {
+        localStorage.setItem('home2d_project', JSON.stringify(previous));
+      } catch (e) {}
+
+      return newHistory;
+    });
+  }, []);
 
   const handleRedo = useCallback(() => {
-    if (redoStack.length === 0) return;
-    const next = redoStack[0];
-    setRedoStack((prev) => prev.slice(1));
-    setHistory((prev) => [...prev, project]);
-    setProject(next);
-  }, [redoStack, project]);
+    setRedoStack((prevRedo) => {
+      if (prevRedo.length === 0) return prevRedo;
+      const next = prevRedo[0];
+      const newRedo = prevRedo.slice(1);
+      const current = projectRef.current;
+
+      setHistory((prevHistory) => [...prevHistory.slice(-49), current]);
+      setProject(next);
+      projectRef.current = next;
+      try {
+        localStorage.setItem('home2d_project', JSON.stringify(next));
+      } catch (e) {}
+
+      return newRedo;
+    });
+  }, []);
 
   // 2. Interactive Editor State
   const [toolMode, setToolMode] = useState<ToolMode>('select');
@@ -194,93 +227,105 @@ export default function App() {
 
   // 3. Entity Handlers
   const handleAddWall = (newWall: Wall) => {
+    const current = projectRef.current;
     pushHistory({
-      ...project,
-      walls: [...project.walls, newWall],
+      ...current,
+      walls: [...current.walls, newWall],
     });
   };
 
   const handleUpdateWall = (updatedWall: Wall) => {
+    const current = projectRef.current;
     pushHistory({
-      ...project,
-      walls: project.walls.map((w) => (w.id === updatedWall.id ? updatedWall : w)),
+      ...current,
+      walls: current.walls.map((w) => (w.id === updatedWall.id ? updatedWall : w)),
     });
   };
 
   const handleBatchUpdateWalls = useCallback(
     (newWalls: Wall[]) => {
+      const current = projectRef.current;
       pushHistory({
-        ...project,
+        ...current,
         walls: newWalls,
       });
     },
-    [project, pushHistory]
+    [pushHistory]
   );
 
   const handleAddOpening = (newOpening: Opening) => {
+    const current = projectRef.current;
     pushHistory({
-      ...project,
-      openings: [...project.openings, newOpening],
+      ...current,
+      openings: [...current.openings, newOpening],
     });
     setPendingOpeningType(null);
     setToolMode('select');
   };
 
   const handleUpdateOpening = (updatedOpening: Opening) => {
+    const current = projectRef.current;
     pushHistory({
-      ...project,
-      openings: project.openings.map((o) => (o.id === updatedOpening.id ? updatedOpening : o)),
+      ...current,
+      openings: current.openings.map((o) => (o.id === updatedOpening.id ? updatedOpening : o)),
     });
   };
 
   const handleAddFurniture = (newFurn: Furniture) => {
+    const current = projectRef.current;
     pushHistory({
-      ...project,
-      furniture: [...project.furniture, newFurn],
+      ...current,
+      furniture: [...current.furniture, newFurn],
     });
     setPendingFurnitureType(null);
     setToolMode('select');
   };
 
   const handleUpdateFurniture = (updatedFurn: Furniture) => {
+    const current = projectRef.current;
     pushHistory({
-      ...project,
-      furniture: project.furniture.map((f) => (f.id === updatedFurn.id ? updatedFurn : f)),
+      ...current,
+      furniture: current.furniture.map((f) => (f.id === updatedFurn.id ? updatedFurn : f)),
     });
   };
 
   const handleAddDimension = (newDim: DimensionItem) => {
+    const current = projectRef.current;
     pushHistory({
-      ...project,
-      dimensions: [...project.dimensions, newDim],
+      ...current,
+      dimensions: [...current.dimensions, newDim],
     });
     setToolMode('select');
   };
 
   const handleUpdateDimension = (updatedDim: DimensionItem) => {
+    const current = projectRef.current;
     pushHistory({
-      ...project,
-      dimensions: project.dimensions.map((d) => (d.id === updatedDim.id ? updatedDim : d)),
+      ...current,
+      dimensions: current.dimensions.map((d) => (d.id === updatedDim.id ? updatedDim : d)),
     });
   };
 
   const handleAddRoomTag = (newRoom: RoomTag) => {
+    const current = projectRef.current;
     pushHistory({
-      ...project,
-      rooms: [...project.rooms, newRoom],
+      ...current,
+      rooms: [...current.rooms, newRoom],
     });
     setToolMode('select');
   };
 
   const handleUpdateRoomTag = (updatedRoom: RoomTag) => {
+    const current = projectRef.current;
     pushHistory({
-      ...project,
-      rooms: project.rooms.map((r) => (r.id === updatedRoom.id ? updatedRoom : r)),
+      ...current,
+      rooms: current.rooms.map((r) => (r.id === updatedRoom.id ? updatedRoom : r)),
     });
   };
 
   const handleDeleteSelected = useCallback(() => {
     if (selectedItems.length === 0) return;
+    const current = projectRef.current;
 
     const wallIds = new Set(selectedItems.filter((s) => s.type === 'wall').map((s) => s.id));
     const openingIds = new Set(selectedItems.filter((s) => s.type === 'opening').map((s) => s.id));
@@ -289,20 +334,21 @@ export default function App() {
     const roomIds = new Set(selectedItems.filter((s) => s.type === 'room').map((s) => s.id));
 
     pushHistory({
-      ...project,
-      walls: project.walls.filter((w) => !wallIds.has(w.id)),
-      openings: project.openings.filter((o) => !openingIds.has(o.id)),
-      furniture: project.furniture.filter((f) => !furnIds.has(f.id)),
-      dimensions: project.dimensions.filter((d) => !dimIds.has(d.id)),
-      rooms: project.rooms.filter((r) => !roomIds.has(r.id)),
+      ...current,
+      walls: current.walls.filter((w) => !wallIds.has(w.id)),
+      openings: current.openings.filter((o) => !openingIds.has(o.id)),
+      furniture: current.furniture.filter((f) => !furnIds.has(f.id)),
+      dimensions: current.dimensions.filter((d) => !dimIds.has(d.id)),
+      rooms: current.rooms.filter((r) => !roomIds.has(r.id)),
     });
 
     setSelectedItems([]);
-  }, [project, pushHistory, selectedItems]);
+  }, [pushHistory, selectedItems]);
 
   const handleDuplicateSelected = useCallback(
     (offset: Point = { x: 30, y: 30 }): SelectionItem[] => {
       if (selectedItems.length === 0) return [];
+      const current = projectRef.current;
 
       const now = Date.now();
       let count = 0;
@@ -317,7 +363,7 @@ export default function App() {
       selectedItems.forEach((sel) => {
         count++;
         if (sel.type === 'wall') {
-          const w = project.walls.find((item) => item.id === sel.id);
+          const w = current.walls.find((item) => item.id === sel.id);
           if (w) {
             const id = `w_${now}_${count}`;
             newWalls.push({
@@ -329,7 +375,7 @@ export default function App() {
             newSelection.push({ id, type: 'wall' });
           }
         } else if (sel.type === 'furniture') {
-          const f = project.furniture.find((item) => item.id === sel.id);
+          const f = current.furniture.find((item) => item.id === sel.id);
           if (f) {
             const id = `furn_${now}_${count}`;
             newFurniture.push({
@@ -340,7 +386,7 @@ export default function App() {
             newSelection.push({ id, type: 'furniture' });
           }
         } else if (sel.type === 'opening') {
-          const o = project.openings.find((item) => item.id === sel.id);
+          const o = current.openings.find((item) => item.id === sel.id);
           if (o) {
             const id = `op_${now}_${count}`;
             newOpenings.push({
@@ -351,7 +397,7 @@ export default function App() {
             newSelection.push({ id, type: 'opening' });
           }
         } else if (sel.type === 'dimension') {
-          const d = project.dimensions.find((item) => item.id === sel.id);
+          const d = current.dimensions.find((item) => item.id === sel.id);
           if (d) {
             const id = `dim_${now}_${count}`;
             newDimensions.push({
@@ -363,7 +409,7 @@ export default function App() {
             newSelection.push({ id, type: 'dimension' });
           }
         } else if (sel.type === 'room') {
-          const r = project.rooms.find((item) => item.id === sel.id);
+          const r = current.rooms.find((item) => item.id === sel.id);
           if (r) {
             const id = `rm_${now}_${count}`;
             newRooms.push({
@@ -377,28 +423,29 @@ export default function App() {
       });
 
       pushHistory({
-        ...project,
-        walls: [...project.walls, ...newWalls],
-        openings: [...project.openings, ...newOpenings],
-        furniture: [...project.furniture, ...newFurniture],
-        dimensions: [...project.dimensions, ...newDimensions],
-        rooms: [...project.rooms, ...newRooms],
+        ...current,
+        walls: [...current.walls, ...newWalls],
+        openings: [...current.openings, ...newOpenings],
+        furniture: [...current.furniture, ...newFurniture],
+        dimensions: [...current.dimensions, ...newDimensions],
+        rooms: [...current.rooms, ...newRooms],
       });
 
       setSelectedItems(newSelection);
       return newSelection;
     },
-    [project, pushHistory, selectedItems]
+    [pushHistory, selectedItems]
   );
 
   const handleRotateSelection = useCallback(() => {
     if (selectedItems.length === 0) return;
+    const current = projectRef.current;
     const bounds = getSelectionBoundingBox(selectedItems, {
-      walls: project.walls,
-      openings: project.openings,
-      furniture: project.furniture,
-      dimensions: project.dimensions,
-      rooms: project.rooms,
+      walls: current.walls,
+      openings: current.openings,
+      furniture: current.furniture,
+      dimensions: current.dimensions,
+      rooms: current.rooms,
     });
     if (!bounds) return;
 
@@ -417,8 +464,8 @@ export default function App() {
     const selIds = new Set(selectedItems.map((s) => s.id));
 
     pushHistory({
-      ...project,
-      walls: project.walls.map((w) => {
+      ...current,
+      walls: current.walls.map((w) => {
         if (!selIds.has(w.id)) return w;
         return {
           ...w,
@@ -426,7 +473,7 @@ export default function App() {
           end: rotatePoint(w.end),
         };
       }),
-      openings: project.openings.map((o) => {
+      openings: current.openings.map((o) => {
         if (!selIds.has(o.id)) return o;
         return {
           ...o,
@@ -434,7 +481,7 @@ export default function App() {
           rotation: (o.rotation + 90) % 360,
         };
       }),
-      furniture: project.furniture.map((f) => {
+      furniture: current.furniture.map((f) => {
         if (!selIds.has(f.id)) return f;
         return {
           ...f,
@@ -442,7 +489,7 @@ export default function App() {
           rotation: (f.rotation + 90) % 360,
         };
       }),
-      dimensions: project.dimensions.map((d) => {
+      dimensions: current.dimensions.map((d) => {
         if (!selIds.has(d.id)) return d;
         return {
           ...d,
@@ -450,7 +497,7 @@ export default function App() {
           p2: rotatePoint(d.p2),
         };
       }),
-      rooms: project.rooms.map((r) => {
+      rooms: current.rooms.map((r) => {
         if (!selIds.has(r.id)) return r;
         return {
           ...r,
@@ -458,62 +505,88 @@ export default function App() {
         };
       }),
     });
-  }, [project, pushHistory, selectedItems]);
+  }, [pushHistory, selectedItems]);
 
   const handleBatchUpdate = useCallback(
-    (updated: {
-      walls?: Wall[];
-      openings?: Opening[];
-      furniture?: Furniture[];
-      dimensions?: DimensionItem[];
-      rooms?: RoomTag[];
-    }) => {
-      setProject((prev) => {
-        let next = { ...prev };
-        if (updated.walls) {
-          const map = new Map(updated.walls.map((w) => [w.id, w]));
-          next.walls = next.walls.map((w) => map.get(w.id) || w);
+    (
+      updated: {
+        walls?: Wall[];
+        openings?: Opening[];
+        furniture?: Furniture[];
+        dimensions?: DimensionItem[];
+        rooms?: RoomTag[];
+      },
+      commit: boolean = false
+    ) => {
+      const beforeState = projectRef.current;
+      let next = { ...beforeState };
+      if (updated.walls) {
+        const map = new Map(updated.walls.map((w) => [w.id, w]));
+        next.walls = next.walls.map((w) => map.get(w.id) || w);
+      }
+      if (updated.openings) {
+        const map = new Map(updated.openings.map((o) => [o.id, o]));
+        next.openings = next.openings.map((o) => map.get(o.id) || o);
+      }
+      if (updated.furniture) {
+        const map = new Map(updated.furniture.map((f) => [f.id, f]));
+        next.furniture = next.furniture.map((f) => map.get(f.id) || f);
+      }
+      if (updated.dimensions) {
+        const map = new Map(updated.dimensions.map((d) => [d.id, d]));
+        next.dimensions = next.dimensions.map((d) => map.get(d.id) || d);
+      }
+      if (updated.rooms) {
+        const map = new Map(updated.rooms.map((r) => [r.id, r]));
+        next.rooms = next.rooms.map((r) => map.get(r.id) || r);
+      }
+
+      if (commit) {
+        if (JSON.stringify(beforeState) !== JSON.stringify(next)) {
+          setHistory((prev) => [...prev.slice(-49), beforeState]);
+          setRedoStack([]);
+          try {
+            localStorage.setItem('home2d_project', JSON.stringify(next));
+          } catch (e) {}
         }
-        if (updated.openings) {
-          const map = new Map(updated.openings.map((o) => [o.id, o]));
-          next.openings = next.openings.map((o) => map.get(o.id) || o);
-        }
-        if (updated.furniture) {
-          const map = new Map(updated.furniture.map((f) => [f.id, f]));
-          next.furniture = next.furniture.map((f) => map.get(f.id) || f);
-        }
-        if (updated.dimensions) {
-          const map = new Map(updated.dimensions.map((d) => [d.id, d]));
-          next.dimensions = next.dimensions.map((d) => map.get(d.id) || d);
-        }
-        if (updated.rooms) {
-          const map = new Map(updated.rooms.map((r) => [r.id, r]));
-          next.rooms = next.rooms.map((r) => map.get(r.id) || r);
-        }
-        return next;
-      });
+      }
+      setProject(next);
+      projectRef.current = next;
     },
     []
   );
 
   const handleCommitHistory = useCallback(() => {
-    pushHistory(project);
-  }, [project, pushHistory]);
+    if (historySnapshotRef.current) {
+      const beforeState = historySnapshotRef.current;
+      historySnapshotRef.current = null;
+      const currentState = projectRef.current;
+      if (JSON.stringify(beforeState) !== JSON.stringify(currentState)) {
+        setHistory((prev) => [...prev.slice(-49), beforeState]);
+        setRedoStack([]);
+        try {
+          localStorage.setItem('home2d_project', JSON.stringify(currentState));
+        } catch (e) {}
+      }
+    }
+  }, []);
 
   const handleBatchCreateRoom = useCallback(
     (newWalls: Wall[], newRoom: RoomTag) => {
+      const current = projectRef.current;
       pushHistory({
-        ...project,
-        walls: [...project.walls, ...newWalls],
-        rooms: [...project.rooms, newRoom],
+        ...current,
+        walls: [...current.walls, ...newWalls],
+        rooms: [...current.rooms, newRoom],
       });
     },
-    [project, pushHistory]
+    [pushHistory]
   );
 
   // Quick Room Generator (widthCm, lengthCm)
   const handleQuickCreateRoom = useCallback(
     (widthCm: number, lengthCm: number) => {
+      const current = projectRef.current;
       const origin = {
         x: Math.round((-viewport.x + canvasDimensions.width / 2 - (widthCm * viewport.zoom) / 2) / viewport.zoom / 20) * 20,
         y: Math.round((-viewport.y + canvasDimensions.height / 2 - (lengthCm * viewport.zoom) / 2) / viewport.zoom / 20) * 20,
@@ -529,13 +602,13 @@ export default function App() {
       };
 
       pushHistory({
-        ...project,
-        walls: [...project.walls, ...newWalls],
-        rooms: [...project.rooms, newRoomTag],
+        ...current,
+        walls: [...current.walls, ...newWalls],
+        rooms: [...current.rooms, newRoomTag],
       });
       setToolMode('select');
     },
-    [viewport, canvasDimensions, activeLayerId, project, pushHistory]
+    [viewport, canvasDimensions, activeLayerId, pushHistory]
   );
 
   // 4. Layer Handlers
@@ -908,6 +981,7 @@ export default function App() {
             onSelect={handleSelect}
             onSelectItems={handleSelectItems}
             onDuplicateSelected={handleDuplicateSelected}
+            onDragStart={handleDragStart}
             onBatchUpdate={handleBatchUpdate}
             onCommitHistory={handleCommitHistory}
             onUpdateWall={handleUpdateWall}
@@ -951,6 +1025,7 @@ export default function App() {
           onCloseSelection={() => handleSelect(null, null)}
           onDuplicateSelected={handleDuplicateSelected}
           onRotateSelection={handleRotateSelection}
+          onBatchUpdate={handleBatchUpdate}
           onUpdateWall={handleUpdateWall}
           onBatchUpdateWalls={handleBatchUpdateWalls}
           onUpdateOpening={handleUpdateOpening}

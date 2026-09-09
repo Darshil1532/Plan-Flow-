@@ -51,6 +51,7 @@ import {
   setWallCoordinates,
   resizeRectangleRoom,
   getRoomBoundingBox,
+  syncOpeningsWithWalls,
 } from '../utils/geometryEngine';
 
 interface RightSidebarProps {
@@ -70,6 +71,16 @@ interface RightSidebarProps {
   activeLayerId: string;
   itemCounts: Record<string, number>;
   onCloseSelection: () => void;
+  onBatchUpdate?: (
+    data: {
+      walls?: Wall[];
+      openings?: Opening[];
+      furniture?: Furniture[];
+      dimensions?: DimensionItem[];
+      rooms?: RoomTag[];
+    },
+    commit?: boolean
+  ) => void;
   onUpdateWall: (wall: Wall) => void;
   onBatchUpdateWalls?: (walls: Wall[]) => void;
   onUpdateOpening: (opening: Opening) => void;
@@ -104,6 +115,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
   activeLayerId,
   itemCounts,
   onCloseSelection,
+  onBatchUpdate,
   onUpdateWall,
   onBatchUpdateWalls,
   onUpdateOpening,
@@ -311,10 +323,22 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
     const lCm = parseMeasurementInput(roomLengthInput, units, unitDisplay);
     if (wCm && lCm && wCm >= 30 && lCm >= 30) {
       const { updatedWalls, updatedRoom } = resizeRectangleRoom(walls, room, wCm, lCm);
-      if (onBatchUpdateWalls && updatedWalls !== walls) {
-        onBatchUpdateWalls(updatedWalls);
+      const updatedOpenings = syncOpeningsWithWalls(openings, updatedWalls);
+      if (onBatchUpdate) {
+        onBatchUpdate(
+          {
+            walls: updatedWalls,
+            rooms: rooms.map((r) => (r.id === updatedRoom.id ? updatedRoom : r)),
+            openings: updatedOpenings,
+          },
+          true
+        );
+      } else {
+        if (onBatchUpdateWalls && updatedWalls !== walls) {
+          onBatchUpdateWalls(updatedWalls);
+        }
+        onUpdateRoomTag(updatedRoom);
       }
-      onUpdateRoomTag(updatedRoom);
     }
   };
 
@@ -952,6 +976,13 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                           />
                         </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={handleRoomDimensionsSubmit}
+                        className="w-full mt-2 py-1 px-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded text-[11px] font-semibold transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+                      >
+                        Apply Dimensions
+                      </button>
                     </div>
 
                     {/* Calculated Metrics */}

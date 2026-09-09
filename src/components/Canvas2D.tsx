@@ -70,13 +70,17 @@ interface Canvas2DProps {
   ) => void;
   onSelectItems?: (items: SelectionItem[]) => void;
   onDuplicateSelected?: (offset?: Point) => SelectionItem[] | void;
-  onBatchUpdate?: (data: {
-    walls?: Wall[];
-    openings?: Opening[];
-    furniture?: Furniture[];
-    dimensions?: DimensionItem[];
-    rooms?: RoomTag[];
-  }) => void;
+  onDragStart?: () => void;
+  onBatchUpdate?: (
+    data: {
+      walls?: Wall[];
+      openings?: Opening[];
+      furniture?: Furniture[];
+      dimensions?: DimensionItem[];
+      rooms?: RoomTag[];
+    },
+    commit?: boolean
+  ) => void;
   onCommitHistory?: () => void;
   onUpdateWall: (wall: Wall) => void;
   onAddWall: (wall: Wall) => void;
@@ -133,6 +137,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
   onSelect,
   onSelectItems,
   onDuplicateSelected,
+  onDragStart,
   onBatchUpdate,
   onCommitHistory,
   onUpdateWall,
@@ -390,14 +395,16 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
       const { updatedWalls, updatedRoom } = resizeRectangleRoom(walls, selectedRoom, wCm, lCm);
       const updatedOpenings = syncOpeningsWithWalls(openings, updatedWalls);
 
-      onBatchUpdate?.({
-        walls: updatedWalls,
-        rooms: rooms.map((r) => (r.id === updatedRoom.id ? updatedRoom : r)),
-        openings: updatedOpenings,
-      });
-      onCommitHistory?.();
+      onBatchUpdate?.(
+        {
+          walls: updatedWalls,
+          rooms: rooms.map((r) => (r.id === updatedRoom.id ? updatedRoom : r)),
+          openings: updatedOpenings,
+        },
+        true
+      );
     },
-    [selectedRoom, walls, openings, rooms, units, unitDisplay, onBatchUpdate, onCommitHistory]
+    [selectedRoom, walls, openings, rooms, units, unitDisplay, onBatchUpdate]
   );
 
   const startRoomHandleDrag = (
@@ -407,6 +414,8 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
   ) => {
     if (isSpaceHeld || e.button !== 0 || toolMode !== 'select') return;
     e.stopPropagation();
+
+    onDragStart?.();
 
     const raw = screenToWorld(e.clientX, e.clientY);
     const bounds = getRoomBoundingBox(room, walls);
@@ -599,6 +608,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
 
   // Helper to start dragging a group of items
   const startGroupDrag = (items: SelectionItem[], e: React.MouseEvent) => {
+    onDragStart?.();
     const raw = screenToWorld(e.clientX, e.clientY);
     const snapped = snapPoint(raw);
     const itemIds = new Set(items.map((it) => it.id));
@@ -691,6 +701,8 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
   ) => {
     if (isSpaceHeld || e.button !== 0 || toolMode !== 'select') return;
     e.stopPropagation();
+
+    onDragStart?.();
 
     const raw = screenToWorld(e.clientX, e.clientY);
     const snapAllW = walls.map((w) => ({ ...w, start: { ...w.start }, end: { ...w.end } }));
