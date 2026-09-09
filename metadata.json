@@ -1,0 +1,6 @@
+{
+  "name": "PlanFlow",
+  "description": "Design your space. Measure as you move. A 2D architectural floor-plan editor with AutoCAD-like dimensional accuracy, intelligent snapping, and live dynamic dimensions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
