@@ -14,6 +14,8 @@ import {
   Point,
   SelectionItem,
   SelectableType,
+  DimensionStyleConfig,
+  DEFAULT_DIMENSION_STYLE,
 } from './types';
 import { DEFAULT_PRESET, STUDIO_PRESET } from './utils/presets';
 import { exportProjectToJSON, importProjectFromJSON } from './utils/exportUtils';
@@ -305,6 +307,35 @@ export default function App() {
       dimensions: current.dimensions.map((d) => (d.id === updatedDim.id ? updatedDim : d)),
     });
   };
+
+  const handleUpdateDimensionStyle = useCallback(
+    (styleUpdates: Partial<DimensionStyleConfig>, applyToAll = false) => {
+      const current = projectRef.current;
+      const currentStyle: DimensionStyleConfig = current.dimensionStyle || DEFAULT_DIMENSION_STYLE;
+      const newStyle: DimensionStyleConfig = {
+        ...currentStyle,
+        ...styleUpdates,
+      };
+
+      let updatedDimensions = current.dimensions;
+      if (applyToAll) {
+        updatedDimensions = current.dimensions.map((d) => ({
+          ...d,
+          textSize: newStyle.textSize,
+          textColor: newStyle.textColor,
+          lineColor: newStyle.lineColor,
+          lineThickness: newStyle.lineThickness,
+        }));
+      }
+
+      pushHistory({
+        ...current,
+        dimensionStyle: newStyle,
+        dimensions: updatedDimensions,
+      });
+    },
+    [pushHistory]
+  );
 
   const handleAddRoomTag = (newRoom: RoomTag) => {
     const current = projectRef.current;
@@ -998,6 +1029,7 @@ export default function App() {
             activeLayerId={activeLayerId}
             pendingFurnitureType={pendingFurnitureType}
             pendingOpeningType={pendingOpeningType}
+            dimensionStyle={project.dimensionStyle || DEFAULT_DIMENSION_STYLE}
             viewport={viewport}
             onViewportChange={setViewport}
             cursorWorldPos={cursorWorldPos}
@@ -1031,6 +1063,8 @@ export default function App() {
           onUpdateOpening={handleUpdateOpening}
           onUpdateFurniture={handleUpdateFurniture}
           onUpdateDimension={handleUpdateDimension}
+          dimensionStyle={project.dimensionStyle || DEFAULT_DIMENSION_STYLE}
+          onUpdateDimensionStyle={handleUpdateDimensionStyle}
           onUpdateRoomTag={handleUpdateRoomTag}
           onDeleteSelected={handleDeleteSelected}
           onUpdateUnits={(_u, disp) => handleSetUnitDisplay(disp)}

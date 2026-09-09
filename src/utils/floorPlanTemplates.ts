@@ -1,4 +1,4 @@
-import { ProjectData } from '../types';
+import { ProjectData, DEFAULT_DIMENSION_STYLE } from '../types';
 
 export interface FloorPlanTemplateMeta {
   id: string;
@@ -65,6 +65,9 @@ export const STUDIO_APARTMENT_TEMPLATE: ProjectData = {
       layerId: 'furniture',
     },
   ],
+  dimensions: [],
+  rooms: [],
+  dimensionStyle: DEFAULT_DIMENSION_STYLE,
 };
 
 export const EXECUTIVE_OFFICE_TEMPLATE: ProjectData = {
@@ -122,6 +125,9 @@ export const EXECUTIVE_OFFICE_TEMPLATE: ProjectData = {
       layerId: 'furniture',
     },
   ],
+  dimensions: [],
+  rooms: [],
+  dimensionStyle: DEFAULT_DIMENSION_STYLE,
 };
 
 export const TEMPLATE_CATALOG: FloorPlanTemplateMeta[] = [

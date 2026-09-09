@@ -1,6 +1,18 @@
 import { jsPDF } from 'jspdf';
-import { ProjectData } from '../types';
+import { ProjectData, DEFAULT_DIMENSION_STYLE } from '../types';
 import { dist, formatMeasurement } from './geometry';
+
+function hexToRgb(hex?: string): [number, number, number] {
+  if (!hex || !hex.startsWith('#')) return [180, 83, 9];
+  const c = hex.replace('#', '');
+  if (c.length === 3) {
+    return [parseInt(c[0] + c[0], 16), parseInt(c[1] + c[1], 16), parseInt(c[2] + c[2], 16)];
+  }
+  if (c.length >= 6) {
+    return [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16), parseInt(c.slice(4, 6), 16)];
+  }
+  return [180, 83, 9];
+}
 
 export interface PDFExportOptions {
   paperSize: 'a4' | 'a3';
@@ -195,9 +207,7 @@ export function exportFloorPlanToPDF(project: ProjectData, options: PDFExportOpt
 
   // 8. Draw Dimension Strings
   if (options.includeDimensions) {
-    doc.setDrawColor(180, 83, 9); // Architectural amber / ochre dimension line
-    doc.setTextColor(180, 83, 9);
-    doc.setLineWidth(0.2);
+    const defaultStyle = project.dimensionStyle || DEFAULT_DIMENSION_STYLE;
 
     for (const dim of project.dimensions) {
       const p1x = projectX(dim.p1.x);
@@ -208,17 +218,37 @@ export function exportFloorPlanToPDF(project: ProjectData, options: PDFExportOpt
       const d = dist(dim.p1, dim.p2);
       const label = dim.customLabel || formatMeasurement(d, project.units);
 
+      const lineColorHex = dim.lineColor || defaultStyle.lineColor;
+      const textColorHex = dim.textColor || defaultStyle.textColor;
+      const lineThicknessMm = Math.max(0.12, (dim.lineThickness ?? defaultStyle.lineThickness) * 0.16);
+      const fontSizePt = Math.max(5.5, (dim.textSize ?? defaultStyle.textSize) * 0.72);
+
+      const [lr, lg, lb] = hexToRgb(lineColorHex);
+      const [tr, tg, tb] = hexToRgb(textColorHex);
+
+      doc.setDrawColor(lr, lg, lb);
+      doc.setTextColor(tr, tg, tb);
+      doc.setLineWidth(lineThicknessMm);
+
+      const offY = dim.offset * scaleFactor;
+
       // Draw main dimension line
-      doc.line(p1x, p1y + dim.offset * scaleFactor, p2x, p2y + dim.offset * scaleFactor);
+      doc.line(p1x, p1y + offY, p2x, p2y + offY);
 
       // Witness lines
-      doc.line(p1x, p1y, p1x, p1y + (dim.offset + (dim.offset > 0 ? 3 : -3)) * scaleFactor);
-      doc.line(p2x, p2y, p2x, p2y + (dim.offset + (dim.offset > 0 ? 3 : -3)) * scaleFactor);
+      const ext = (dim.offset >= 0 ? 2.5 : -2.5) * scaleFactor;
+      doc.line(p1x, p1y, p1x, p1y + offY + ext);
+      doc.line(p2x, p2y, p2x, p2y + offY + ext);
+
+      // 45° architectural slash ticks
+      const tick = 1.0;
+      doc.line(p1x - tick, p1y + offY + tick, p1x + tick, p1y + offY - tick);
+      doc.line(p2x - tick, p2y + offY + tick, p2x + tick, p2y + offY - tick);
 
       // Text label
       const midX = (p1x + p2x) / 2;
-      const midY = (p1y + p2y) / 2 + dim.offset * scaleFactor - 1;
-      doc.setFontSize(6);
+      const midY = (p1y + p2y) / 2 + offY - 0.8;
+      doc.setFontSize(fontSizePt);
       doc.setFont('helvetica', 'bold');
       doc.text(label, midX, midY, { align: 'center' });
     }

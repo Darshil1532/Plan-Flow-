@@ -18,6 +18,8 @@ import {
   SelectionItem,
   SelectableType,
   BoundingBox,
+  DimensionStyleConfig,
+  DEFAULT_DIMENSION_STYLE,
 } from '../types';
 import {
   dist,
@@ -96,6 +98,7 @@ interface Canvas2DProps {
   activeLayerId: string;
   pendingFurnitureType: Furniture | null;
   pendingOpeningType: Opening | null;
+  dimensionStyle?: DimensionStyleConfig;
   viewport: Viewport;
   onViewportChange: (vp: Viewport) => void;
   cursorWorldPos: Point;
@@ -153,6 +156,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
   activeLayerId,
   pendingFurnitureType,
   pendingOpeningType,
+  dimensionStyle,
   viewport,
   onViewportChange,
   cursorWorldPos,
@@ -1702,6 +1706,27 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
               const mid = { x: (d1.x + d2.x) / 2, y: (d1.y + d2.y) / 2 };
               const label = dim.customLabel || formatMeasurement(len, units, unitDisplay);
 
+              // Styling resolution (per-item overrides fallback to global dimensionStyle, fallback to default)
+              const activeStyle = dimensionStyle || DEFAULT_DIMENSION_STYLE;
+              const effLineColor = isSelected ? '#ea580c' : (dim.lineColor || activeStyle.lineColor);
+              const effLineThickness = dim.lineThickness ?? activeStyle.lineThickness;
+              const effTextSize = dim.textSize ?? activeStyle.textSize;
+              const effTextColor = isSelected ? '#ea580c' : (dim.textColor || activeStyle.textColor);
+              const showBadge = activeStyle.showBackgroundBadge !== false;
+              const showTicks = activeStyle.showTickMarks !== false;
+
+              // Compute CAD 45° slash tick marks at d1 and d2 in world space
+              const dimAngle = Math.atan2(dy, dx);
+              const tickAngle = dimAngle + Math.PI / 4;
+              const tickLen = 4.5 * (1 / Math.min(1.5, Math.max(0.5, viewport.zoom)));
+              const cosT = Math.cos(tickAngle) * tickLen;
+              const sinT = Math.sin(tickAngle) * tickLen;
+
+              // Text badge sizing calculation based on label length & text size
+              const approxCharWidth = effTextSize * 0.62;
+              const badgeWidth = Math.max(54, label.length * approxCharWidth + 14);
+              const badgeHeight = effTextSize + 7;
+
               return (
                 <g
                   key={dim.id}
@@ -1712,50 +1737,76 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
                   <line
                     x1={dim.p1.x}
                     y1={dim.p1.y}
-                    x2={d1.x + (nx > 0 ? 6 : -6)}
-                    y2={d1.y + (ny > 0 ? 6 : -6)}
-                    stroke="#a8a29e"
-                    strokeWidth={0.8}
+                    x2={d1.x + (nx > 0 ? 5 : -5)}
+                    y2={d1.y + (ny > 0 ? 5 : -5)}
+                    stroke={effLineColor}
+                    strokeOpacity={0.6}
+                    strokeWidth={Math.max(0.6, effLineThickness * 0.7)}
                   />
                   <line
                     x1={dim.p2.x}
                     y1={dim.p2.y}
-                    x2={d2.x + (nx > 0 ? 6 : -6)}
-                    y2={d2.y + (ny > 0 ? 6 : -6)}
-                    stroke="#a8a29e"
-                    strokeWidth={0.8}
+                    x2={d2.x + (nx > 0 ? 5 : -5)}
+                    y2={d2.y + (ny > 0 ? 5 : -5)}
+                    stroke={effLineColor}
+                    strokeOpacity={0.6}
+                    strokeWidth={Math.max(0.6, effLineThickness * 0.7)}
                   />
 
-                  {/* Main Dimension Line with CAD tick marks */}
+                  {/* Main Dimension Line */}
                   <line
                     x1={d1.x}
                     y1={d1.y}
                     x2={d2.x}
                     y2={d2.y}
-                    stroke={isSelected ? '#ea580c' : '#b45309'}
-                    strokeWidth={1.2}
-                    markerStart="url(#arch-tick)"
-                    markerEnd="url(#arch-tick)"
+                    stroke={effLineColor}
+                    strokeWidth={effLineThickness}
                   />
+
+                  {/* Architectural 45° Slash Tick Marks */}
+                  {showTicks && (
+                    <>
+                      <line
+                        x1={d1.x - cosT}
+                        y1={d1.y - sinT}
+                        x2={d1.x + cosT}
+                        y2={d1.y + sinT}
+                        stroke={effLineColor}
+                        strokeWidth={Math.max(1.2, effLineThickness * 1.35)}
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1={d2.x - cosT}
+                        y1={d2.y - sinT}
+                        x2={d2.x + cosT}
+                        y2={d2.y + sinT}
+                        stroke={effLineColor}
+                        strokeWidth={Math.max(1.2, effLineThickness * 1.35)}
+                        strokeLinecap="round"
+                      />
+                    </>
+                  )}
 
                   {/* Dimension Text Badge */}
                   <g transform={`translate(${mid.x}, ${mid.y}) scale(${1 / viewport.zoom})`}>
-                    <rect
-                      x={-28}
-                      y={-10}
-                      width={56}
-                      height={16}
-                      rx={3}
-                      fill="#ffffff"
-                      fillOpacity={0.95}
-                      stroke={isSelected ? '#ea580c' : '#d97706'}
-                      strokeWidth={1}
-                    />
+                    {showBadge && (
+                      <rect
+                        x={-badgeWidth / 2}
+                        y={-badgeHeight / 2}
+                        width={badgeWidth}
+                        height={badgeHeight}
+                        rx={3}
+                        fill="#ffffff"
+                        fillOpacity={0.96}
+                        stroke={effLineColor}
+                        strokeWidth={Math.max(0.7, effLineThickness * 0.75)}
+                      />
+                    )}
                     <text
                       x={0}
                       y={0}
-                      fill={isSelected ? '#ea580c' : '#b45309'}
-                      fontSize={9}
+                      fill={effTextColor}
+                      fontSize={effTextSize}
                       fontWeight={700}
                       textAnchor="middle"
                       dominantBaseline="middle"

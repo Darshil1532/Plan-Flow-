@@ -1,10 +1,11 @@
-import { ProjectData } from '../types';
+import { ProjectData, DEFAULT_DIMENSION_STYLE } from '../types';
 
 export const DEFAULT_PRESET: ProjectData = {
   version: '1.0',
   name: 'Urban Suite - 1BR Plan',
   scale: '1:50',
   units: 'metric',
+  dimensionStyle: { ...DEFAULT_DIMENSION_STYLE },
   layers: [
     { id: 'walls', name: 'Walls & Partitions', color: '#1c1917', visible: true, locked: false },
     { id: 'openings', name: 'Doors & Windows', color: '#78716c', visible: true, locked: false },
@@ -179,6 +180,7 @@ export const STUDIO_PRESET: ProjectData = {
   name: 'Studio Apartment - Open Concept',
   scale: '1:50',
   units: 'metric',
+  dimensionStyle: { ...DEFAULT_DIMENSION_STYLE },
   layers: [
     { id: 'walls', name: 'Walls & Partitions', color: '#1c1917', visible: true, locked: false },
     { id: 'openings', name: 'Doors & Windows', color: '#78716c', visible: true, locked: false },

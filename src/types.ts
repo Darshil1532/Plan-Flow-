@@ -99,6 +99,24 @@ export interface Furniture {
   hasDoorBlockConflict?: boolean;
 }
 
+export interface DimensionStyleConfig {
+  textSize: number; // in px/pt: e.g. 7, 9, 11, 14
+  textColor: string; // e.g. '#b45309', '#1c1917'
+  lineColor: string; // e.g. '#b45309', '#78716c'
+  lineThickness: number; // in px: e.g. 0.8, 1.2, 1.8, 2.5
+  showBackgroundBadge?: boolean;
+  showTickMarks?: boolean;
+}
+
+export const DEFAULT_DIMENSION_STYLE: DimensionStyleConfig = {
+  textSize: 9,
+  textColor: '#b45309',
+  lineColor: '#b45309',
+  lineThickness: 1.2,
+  showBackgroundBadge: true,
+  showTickMarks: true,
+};
+
 export interface DimensionItem {
   id: string;
   p1: Point;
@@ -108,6 +126,10 @@ export interface DimensionItem {
   customLabel?: string;
   refType?: 'wall' | 'points' | 'room' | 'object';
   refId?: string;
+  textSize?: number;
+  textColor?: string;
+  lineColor?: string;
+  lineThickness?: number;
 }
 
 export interface RoomTag {
@@ -226,6 +248,7 @@ export interface ProjectData {
   dimensions: DimensionItem[];
   rooms: RoomTag[];
   layers: Layer[];
+  dimensionStyle?: DimensionStyleConfig;
 }
 
 export interface ClipboardData {
